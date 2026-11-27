@@ -11,16 +11,21 @@ DUMMY_BMP_DATA = b'BM:\x00\x00\x00\x00\x00\x00\x006\x00\x00\x00(\x00\x00\x00\x01
 
 
 def signals_switch():
-    pre_save = signals.pre_save.receivers
-    post_save = signals.post_save.receivers
+    saved_receivers = {}
 
     def disconnect():
-        signals.pre_save.receivers = []
-        signals.post_save.receivers = []
+        for signal in (signals.pre_save, signals.post_save):
+            with signal.lock:
+                saved_receivers.setdefault(signal, signal.receivers)
+                signal.receivers = []
+                signal.sender_receivers_cache.clear()
 
     def reconnect():
-        signals.pre_save.receivers = pre_save
-        signals.post_save.receivers = post_save
+        for signal, receivers in saved_receivers.items():
+            with signal.lock:
+                signal.receivers = receivers
+                signal.sender_receivers_cache.clear()
+        saved_receivers.clear()
 
     return disconnect, reconnect
 

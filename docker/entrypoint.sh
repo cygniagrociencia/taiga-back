@@ -20,6 +20,12 @@ python manage.py loaddata initial_project_templates
 echo Give permission to taiga:taiga
 chown -R taiga:taiga /taiga-back
 
+# Populate the mounted static directory for deployments that serve it locally.
+if [[ -z "${AWS_STORAGE_BUCKET_NAME:-}" ]]; then
+    echo Collecting static files...
+    gosu taiga python manage.py collectstatic --noinput
+fi
+
 # Start Taiga processes
 echo Starting Taiga API...
 exec gosu taiga gunicorn taiga.wsgi:application \

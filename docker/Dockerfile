@@ -14,70 +14,59 @@ ENV PYTHONUNBUFFERED=1
 ENV PYTHONDONTWRITEBYTECODE=1
 ENV PYTHONFAULTHANDLER=1
 
+WORKDIR /taiga-back
+
 # Use a virtualenv
 RUN python -m venv /opt/venv
 ENV PATH="/opt/venv/bin:$PATH"
 
-# Get the code
-COPY . /taiga-back
-WORKDIR /taiga-back
-
-# grab gosu for easy step-down from root
-# https://github.com/tianon/gosu/blob/master/INSTALL.md
-ENV GOSU_VERSION=1.12
+COPY requirements.txt requirements-contribs.txt ./
 
 RUN set -eux; \
     apt-get update; \
-    # install system dependencies
-    apt-get install -y \
-       build-essential \
-       ffmpeg \
-       gettext \
-       # libpq5 needed in runtime for psycopg2
-       libpq5 \
-       libpq-dev \
-       git \
-       net-tools \
-       procps \
-       wget; \
-    # install gosu
-    apt-get install -y --no-install-recommends ca-certificates gnupg dirmngr wget; \
-    dpkgArch="$(dpkg --print-architecture | awk -F- '{ print $NF }')"; \
-    wget -O /usr/local/bin/gosu "https://github.com/tianon/gosu/releases/download/$GOSU_VERSION/gosu-$dpkgArch"; \
-	wget -O /usr/local/bin/gosu.asc "https://github.com/tianon/gosu/releases/download/$GOSU_VERSION/gosu-$dpkgArch.asc"; \
-    chmod +x /usr/local/bin/gosu; \
-    # verify gosu signature
-    export GNUPGHOME="$(mktemp -d)"; \
-	gpg --batch --keyserver hkps://keys.openpgp.org --recv-keys B42F6819007F00F88E364FD4036A9C25BF357DD4; \
-	gpg --batch --verify /usr/local/bin/gosu.asc /usr/local/bin/gosu; \
-	command -v gpgconf && gpgconf --kill all || :; \
-	rm -rf "$GNUPGHOME" /usr/local/bin/gosu.asc; \
-    # install Taiga dependencies
+    apt-get install -y --no-install-recommends \
+        build-essential \
+        ca-certificates \
+        ffmpeg \
+        gettext \
+        gosu \
+        # libpq5 needed in runtime for psycopg2
+        libpq5 \
+        libpq-dev \
+        git \
+        net-tools \
+        procps; \
     python -m pip install --upgrade pip; \
     python -m pip install wheel; \
     python -m pip install -r requirements.txt; \
     python -m pip install -r requirements-contribs.txt; \
+    apt-get purge -y \
+        build-essential \
+        git \
+        libpq-dev; \
+    apt-get autoremove -y; \
+    rm -rf /var/lib/apt/lists/*; \
+    rm -rf /root/.cache
+
+COPY . /taiga-back
+
+RUN set -eux; \
+    cp docker/config.py settings/config.py; \
     python manage.py compilemessages; \
     python manage.py collectstatic --no-input; \
     chmod +x docker/entrypoint.sh; \
     chmod +x docker/async_entrypoint.sh; \
-    cp docker/config.py settings/config.py; \
-    # create taiga group/user if they don't exist in the base image
+    # Create the service account when missing from the base image
     getent group taiga >/dev/null || groupadd --system taiga; \
     id -u taiga >/dev/null 2>&1 || useradd --system --no-create-home --gid taiga --shell=/bin/bash taiga; \
     mkdir -p /taiga-back/media/exports; \
     chown -R taiga:taiga /taiga-back; \
     # remove unneeded files and packages
     apt-get purge -y \
-       build-essential \
-       gettext \
-       git \
-       libpq-dev \
-       net-tools \
-       procps \
-       wget; \
+        gettext \
+        net-tools \
+        procps; \
     apt-get autoremove -y; \
-    rm -rf /var/lib/apt/lists/*; \
     rm -rf /root/.cache; \
     # clean taiga
     rm requirements.txt; \

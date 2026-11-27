@@ -11,6 +11,7 @@ from unittest import mock
 
 import django_sites as sites
 import re
+import socket
 
 from taiga.base.utils.text import sanitize_csv_text_value
 from taiga.base.utils.urls import (
@@ -123,12 +124,19 @@ def test_to_tsquery():
         "ftp://192.168.1.100/",
         "http://[::ffff:c0a8:164]/",
         "scp://192.168.1.100/",
-        "http://www.192-168-1-100.sslip.io/",
     ],
 )
 def test_validate_bad_destination_address(url):
     with pytest.raises(IpAddresValueError):
         validate_private_url(url)
+
+
+def test_validate_private_destination_resolved_from_hostname():
+    addresses = [(socket.AF_INET, socket.SOCK_STREAM, socket.IPPROTO_TCP, "", ("192.168.1.100", 80))]
+    with mock.patch("taiga.base.utils.urls.socket.getaddrinfo", return_value=addresses) as lookup:
+        with pytest.raises(IpAddresValueError):
+            validate_private_url("http://internal.example.test:80/")
+    lookup.assert_called_once_with("internal.example.test", 80)
 
 
 @pytest.mark.parametrize(

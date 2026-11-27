@@ -1,8 +1,22 @@
 # Changelog
 
-## 6.9.1 (unreleased)
+## 6.10.3 (unreleased)
 
 - ...
+
+## 6.10.2 (2026-07-02)
+- fix: enforce permission check on create_default due date endpoints
+
+## 6.10.1 (2026-05-06)
+- fix: Dockerfile no longer depends on gnupg.
+- fix: Trello importer bigint fix
+- chore: Add SECURITY.md file
+
+## 6.10.0 (2026-04-20)
+- Allow archiving projects.
+- Update dependencies.
+- Fix bug when filtering for US without epic.
+- Fix bug when adding existing member to project.
 
 ## 6.9.0 (2025-10-10)
 

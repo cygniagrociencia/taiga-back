@@ -12,10 +12,11 @@ from django.utils.translation import gettext as _
 from django.core.validators import validate_email
 from django.core.exceptions import ValidationError
 from django.conf import settings
+from django.utils import timezone
 
 from taiga.auth.exceptions import TokenError
 from taiga.auth.tokens import CancelToken
-from taiga.auth.settings import api_settings as auth_settings
+from taiga.auth.settings import PASSWORD_MAX_LENGTH, api_settings as auth_settings
 from taiga.base import exceptions as exc
 from taiga.base import filters
 from taiga.base import response
@@ -162,14 +163,25 @@ class UsersViewSet(ModelCrudViewSet):
         if not username_or_email:
             raise exc.WrongArguments(_("Invalid username or email"))
 
-        user = get_user_by_username_or_email(username_or_email)
+        success_message = _(
+            "If an account exists for the given username or email, "
+            "you'll receive an email with a link to set a new password."
+        )
+
+        try:
+            user = get_user_by_username_or_email(username_or_email)
+        except exc.WrongArguments:
+            # Do not reveal whether the account exists
+            return response.Ok({"detail": success_message})
+
         user.token = str(uuid.uuid4())
-        user.save(update_fields=["token"])
+        user.token_expires_at = timezone.now() + settings.PASSWORD_RECOVERY_TOKEN_LIFETIME
+        user.save(update_fields=["token", "token_expires_at"])
 
         email = mail_builder.password_recovery(user, {"user": user})
         email.send()
 
-        return response.Ok({"detail": _("Mail sent successfully!")})
+        return response.Ok({"detail": success_message})
 
     @list_route(methods=["POST"])
     def change_password_from_recovery(self, request, pk=None):
@@ -188,9 +200,13 @@ class UsersViewSet(ModelCrudViewSet):
         except models.User.DoesNotExist:
             raise exc.WrongArguments(_("Token is invalid"))
 
+        if user.token_expires_at is None or timezone.now() >= user.token_expires_at:
+            raise exc.WrongArguments(_("Token is invalid"))
+
         user.set_password(validator.data["password"])
         user.token = None
-        user.save(update_fields=["password", "token"])
+        user.token_expires_at = None
+        user.save(update_fields=["password", "token", "token_expires_at"])
 
         return response.NoContent()
 
@@ -215,11 +231,15 @@ class UsersViewSet(ModelCrudViewSet):
         if len(password) < 6:
             raise exc.WrongArguments(_("Invalid password length at least 6 characters needed"))
 
+        if len(password) > PASSWORD_MAX_LENGTH:
+            raise exc.WrongArguments(_("Invalid password length at most 128 characters allowed"))
+
         if current_password and not request.user.check_password(current_password):
             raise exc.WrongArguments(_("Invalid current password"))
 
         request.user.set_password(password)
-        request.user.save(update_fields=["password"])
+        request.user.token = None
+        request.user.save(update_fields=["password", "token"])
         return response.NoContent()
 
     @list_route(methods=["POST"])
@@ -279,8 +299,9 @@ class UsersViewSet(ModelCrudViewSet):
         user.email = new_email
         user.new_email = None
         user.email_token = None
+        user.token = None
         user.verified_email = True
-        user.save(update_fields=["email", "new_email", "email_token", "verified_email"])
+        user.save(update_fields=["email", "new_email", "email_token", "token", "verified_email"])
 
         user_change_email_signal.send(sender=user.__class__,
                                       user=user,

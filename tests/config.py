@@ -7,6 +7,13 @@
 
 from settings.common import * # noqa, pylint: disable=unused-wildcard-import
 
+# Keep the resource permission tests independent of the Cygni API gate.
+# The Cygni integration tests restore the deployment middleware to exercise it.
+MIDDLEWARE = [
+    middleware for middleware in MIDDLEWARE
+    if middleware != "taiga.base.middleware.require_auth.RequireAuthMiddleware"
+]
+
 DEBUG = True
 
 ENABLE_TELEMETRY = False
