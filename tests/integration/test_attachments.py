@@ -75,6 +75,28 @@ def test_create_attachment_with_long_file_name(client):
 # Sorting attachments
 ######################################
 
+def test_attachment_lists_are_alphabetical(client):
+    project = f.create_project()
+    f.MembershipFactory(project=project, user=project.owner, is_admin=True)
+    story = f.create_userstory(project=project)
+    names = ["zeta.txt", "banana.txt", "Álbum.txt", "album.txt"]
+    attachments = [
+        f.UserStoryAttachmentFactory(project=project, content_object=story, name=name, order=order)
+        for order, name in enumerate(names, start=1)
+    ]
+    expected_ids = [attachments[index].id for index in (2, 3, 1, 0)]
+
+    client.login(project.owner)
+
+    response = client.get(reverse("userstory-attachments-list"), {"project": project.id, "object_id": story.id})
+    assert response.status_code == 200
+    assert [attachment["id"] for attachment in response.data] == expected_ids
+
+    response = client.get(reverse("userstories-detail", kwargs={"pk": story.id}), {"include_attachments": "true"})
+    assert response.status_code == 200
+    assert [attachment["id"] for attachment in response.data["attachments"]] == expected_ids
+
+
 def test_api_update_orders_in_bulk_succeeds_moved_to_the_begining(client):
     #
     # -------- |                     | --------

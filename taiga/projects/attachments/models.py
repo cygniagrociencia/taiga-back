@@ -11,6 +11,8 @@ from django.db import models
 from django.conf import settings
 from django.contrib.contenttypes.models import ContentType
 from django.contrib.contenttypes.fields import GenericForeignKey
+from django.contrib.postgres.lookups import Unaccent
+from django.db.models.functions import Lower
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 from django.utils.text import get_valid_filename
@@ -72,7 +74,7 @@ class Attachment(models.Model):
     class Meta:
         verbose_name = "attachment"
         verbose_name_plural = "attachments"
-        ordering = ["project", "created_date", "id"]
+        ordering = [Lower(Unaccent("name")), "id"]
         index_together = [("content_type", "object_id")]
 
     def __init__(self, *args, **kwargs):
